@@ -11,7 +11,7 @@ const PHRASES = [
   "Cartographie des risques",
 ];
 
-export default function Loader({ onComplete, revealRef }) {
+export default function Loader({ onComplete }) {
   const rootRef = useRef(null);
   const centerRef = useRef(null);
   const countRef = useRef(null);
@@ -46,10 +46,6 @@ export default function Loader({ onComplete, revealRef }) {
       onComplete?.();
     };
 
-    const setReveal = (v) => {
-      if (revealRef) revealRef.current = v;
-    };
-
     // Land the composition in its finished state without playing it.
     const settle = () => {
       chars.forEach((s, i) => {
@@ -57,11 +53,10 @@ export default function Loader({ onComplete, revealRef }) {
         s.style.color = "var(--bone)";
       });
       if (countRef.current) countRef.current.textContent = "100";
-      setReveal(1);
       finish();
     };
 
-    // Reduced motion: no theatrics — settle the field and reveal immediately.
+    // Reduced motion: no theatrics — reveal immediately.
     // Call finish() synchronously (no rAF, which a hidden tab would throttle).
     if (prefersReducedMotion()) {
       settle();
@@ -124,23 +119,11 @@ export default function Loader({ onComplete, revealRef }) {
       },
     });
 
-    // Hand-off: settle the field while the curtain lifts.
+    // Hand-off: the curtain lifts on the hero's still.
     tl.addLabel("out", ">-0.1");
     tl.to(
       centerRef.current,
       { yPercent: -12, opacity: 0, duration: 0.6, ease: "power3.in" },
-      "out",
-    );
-    tl.to(
-      state,
-      {
-        duration: 1.5,
-        ease: "power2.out",
-        onStart: () => {},
-        onUpdate: function () {
-          setReveal(this.progress());
-        },
-      },
       "out",
     );
     tl.to(

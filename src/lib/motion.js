@@ -7,9 +7,13 @@
 //
 // The visitor-facing toggle that used to drive this was removed on request, so
 // `data-motion` is now always "full" and `isReduced()` always false. The
-// plumbing is kept because Field, Reveal, SmoothScroll and Manifesto all branch
-// on it: setting `data-motion="reduced"` on <html> still calms the whole site,
-// which is the hook to reach for if a control is ever wanted back.
+// plumbing is kept because Reveal, SmoothScroll and Manifesto all branch on it:
+// setting `data-motion="reduced"` on <html> still calms the whole site, which is
+// the hook to reach for if a control is ever wanted back.
+//
+// The one place the OS setting IS consulted is the hero scene, through
+// `holdStill()`: it is the site's only perpetual animation besides the scroll
+// cue, and perpetual motion nobody can stop is a WCAG 2.2.2 Level A failure.
 
 const KEY = "cv-motion";
 const listeners = new Set();
@@ -33,4 +37,22 @@ export function setReduced(reduced) {
 export function onMotionChange(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
+}
+
+const osReduce =
+  typeof window !== "undefined" && window.matchMedia
+    ? window.matchMedia("(prefers-reduced-motion: reduce)")
+    : null;
+
+/** True when the hero scene must show one composed frame and nothing else. */
+export const holdStill = () => isReduced() || !!osReduce?.matches;
+
+/** Subscribe to either source of `holdStill`. Returns an unsubscribe function. */
+export function onHoldStill(fn) {
+  const off = onMotionChange(fn);
+  osReduce?.addEventListener("change", fn);
+  return () => {
+    off();
+    osReduce?.removeEventListener("change", fn);
+  };
 }

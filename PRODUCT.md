@@ -46,7 +46,7 @@ ne peut pas revendiquer les deux versants.
 ## Capabilities and Constraints
 
 - React 19 + Vite 8. GSAP + ScrollTrigger, Lenis (smooth scroll), Three.js
-  (uniquement pour le fond génératif), fontsource pour les fontes.
+  (uniquement pour la scène du hero, `src/hero/`), fontsource pour les fontes.
 - Déploiement continu GitHub Actions → GitHub Pages (`.github/workflows/deploy.yml`).
 - Trois palettes commutables à chaud (`data-palette` : sapin par défaut,
   vermillon, platine), persistées en localStorage ; toute pièce visuelle doit
@@ -56,8 +56,10 @@ ne peut pas revendiquer les deux versants.
   `prefers-reduced-motion: reduce` fait autorité de façon stricte — l'état
   statique n'est pas réactivable depuis le bouton. Le reste du site conserve
   son comportement actuel (`HONOUR_REDUCED_MOTION = false` dans `src/lib/gsap.js`).
-- Three.js n'a pas d'autre usage que le fond : la dépendance est retirable si
-  la direction retenue n'en a pas besoin.
+- Three.js n'a pas d'autre usage que la scène du hero. Direction retenue le
+  2026-12-22 : « Tenir la lumière », un sextant de laiton dont la tache de
+  soleil tient sur le mur. Fond, objet et titre partagent la même source ; les
+  sections de lecture n'ont plus de fond animé.
 - Budget performance : 60 fps visé sur mobile milieu de gamme, Lighthouse
   mobile ≥ 90, dégradation propre sans WebGL.
 - Site entièrement en français.
@@ -107,4 +109,5 @@ de mission n'est disponible : ne pas en fabriquer.
 - Contraste AA vérifié sur les trois palettes (le token `--bone-3` a déjà été
   relevé pour cette raison sur la palette vermillon).
 - Lien d'évitement, ordre de tabulation contrôlé, décor en `aria-hidden`.
-- Fond animé : `prefers-reduced-motion: reduce` fige, sans réactivation.
+- Scène du hero : `prefers-reduced-motion: reduce` donne une image fixe
+  composée, sans réactivation (`holdStill()` dans `src/lib/motion.js`).

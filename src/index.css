@@ -80,15 +80,13 @@ ul {
   --signal-2: #77c4a6;
   --ember: #b8e0cd;
 
-  /* Lit end of the hero signature. Derived from the accent, so each palette
-     lights its type in its own colour — and genuinely brighter than --bone,
-     which --ember was not: it is a lateral hue move, not a highlight. */
-  --lit-hi: color-mix(in srgb, #fff 84%, var(--signal-2));
+  /* The sextant's metal: brass here, red copper and nickel silver on the two
+     alternate palettes. Read by src/hero/. */
+  --metal: #c39a4e;
 
   --line: rgba(231, 234, 230, 0.14);
   --line-2: rgba(231, 234, 230, 0.27);
   --glass: rgba(13, 20, 17, 0.55);
-  --field-shadow: #0a1310;
   --section-solid: #0f2e22; /* fond "sapin uni" des sections alternées */
 
   /* Type */
@@ -134,7 +132,7 @@ ul {
   --ember: #ffb27a;
   --line: rgba(236, 230, 216, 0.13);
   --line-2: rgba(236, 230, 216, 0.26);
-  --field-shadow: #0b0b12;
+  --metal: #c07a4c;
   --section-solid: #241811;
 }
 /* Platine — monochrome, aucun accent vif : la typo et la photo portent tout */
@@ -150,7 +148,7 @@ ul {
   --ember: #f0f1ed;
   --line: rgba(233, 234, 231, 0.13);
   --line-2: rgba(233, 234, 231, 0.26);
-  --field-shadow: #0d0f0e;
+  --metal: #bdbab0;
   --section-solid: #1b1d1c;
 }
 
@@ -214,15 +212,6 @@ h4 {
 }
 
 /* ---- Layout -------------------------------------------------------------- */
-.field-canvas {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  z-index: 0;
-  pointer-events: none;
-}
-
 main {
   position: relative;
   z-index: 1;
@@ -250,8 +239,8 @@ main {
 .section.is-in::before {
   transform: scaleX(1);
 }
-/* Alternating background: a solid "sapin uni" panel that hides the field,
-   giving the eye a rest between the animated (original-background) sections. */
+/* Alternating background: a solid "sapin uni" panel between two sections left on
+   the page's own ink. The reading sections carry no animated background. */
 .section--solid {
   background: var(--section-solid);
   /* Brighten the accent on the solid panel so green-on-green keeps AA contrast. */
@@ -607,6 +596,48 @@ main {
   flex-direction: column;
   justify-content: center;
   padding: clamp(4.5rem, 8.5vh, 6.5rem) var(--gutter) clamp(3rem, 7vh, 4.25rem);
+  /* The scene is drawn in this box and nowhere else; `isolation` keeps its
+     negative z-index above the hero's own background. */
+  overflow: clip;
+  isolation: isolate;
+  background: var(--ink);
+}
+
+/* --- The scene ------------------------------------------------------------
+   A plaster wall, a brass sextant and one sun (src/hero/). Two layers sharing
+   the exact same framing: a pre-rendered still, which is the first paint and
+   the no-WebGL version, and the canvas that fades in over it. */
+.hero__scene {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.hero__still {
+  position: absolute;
+  max-width: none;
+}
+.hero__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.hero[data-scene="live"] .hero__canvas {
+  opacity: 1;
+}
+/* The right-hand column stands in the sun, on the brightest part of the wall:
+   its small captions take the text colour to keep AA. */
+.hero__topline .meta:last-child,
+.hero__specimen .meta {
+  color: var(--bone);
+}
+@media (max-width: 900px) {
+  .hero__scroll .meta {
+    color: var(--bone);
+  }
 }
 .hero__wrap {
   width: 100%;
@@ -674,48 +705,37 @@ main {
 }
 
 /* --- Per-glyph light ------------------------------------------------------
-   Every letter is its own measuring point: `--lit` is written each frame from
-   the distance between that glyph and the field's drifting focal point, so the
-   background's light actually rakes across the signature. Registering the
-   property keeps it a real number (interpolable, and never a parse error at
-   paint time). The resting value is 0 — unlit is the CSS default, so the type
-   is correct with no script running. */
+   Every letter is its own measuring point: `--lit` is written from the light the
+   scene throws at that glyph (src/hero/titleLight.js), so the wall, the
+   instrument and the signature answer to the same sun. Registering the property
+   keeps it a real number (interpolable, and never a parse error at paint time).
+   The resting value is 0 — unlit is the CSS default, so the type is correct with
+   no script running. */
 @property --lit {
   syntax: "<number>";
   initial-value: 0;
   inherits: false;
 }
-/* The signature's dynamic range is bought at the TOP, not by darkening the base.
-   The earlier version recessed the resting colour 30% into the ink to leave the
-   light somewhere to rise from, and justified it as "still ~9:1". Measured, it
-   was 7.21:1 for line 1 and 4.84:1 for the italic line — which made the 131px H1
-   the dimmest text on the page, below a 14px mono caption and well below the
-   25.6px lead at 15.38:1. Size alone was carrying it while every colour cue said
-   "subordinate", and PRODUCT.md ranks legibility above decoration explicitly.
-   It also charged that deficit to everyone in order to fund a payoff that some
-   never see: no-WebGL visitors get `--lit: 0` forever, and the drift leaves the
-   whole title under 0.12 lit for ~21s stretches.
-   So the resting state is now full strength, and the light overshoots past it
-   into --lit-hi plus bloom. Same effect, no legibility traded for it. */
+/* The title receives light, it does not emit any: the colour rises towards white,
+   without bloom. Unlit, it stays above 10:1 on every palette, because no-WebGL
+   visitors only ever see that state and PRODUCT.md ranks legibility above
+   decoration. RE-MEASURE BOTH LINES IF THE RESTING MIXES CHANGE. */
 .hero__g {
   display: inline-block;
   --lit: 0;
-  color: color-mix(in oklab, var(--bone), var(--lit-hi) calc(var(--lit) * 100%));
-  /* Light on a surface is brightness AND bloom. `--lit` squared keeps the glow
-     out of the mid-range, so it only blooms at the crest of a pass instead of
-     leaving a permanent haze on the signature. */
-  text-shadow: 0 0 calc(var(--lit) * var(--lit) * 0.4em)
-    color-mix(in srgb, var(--signal-2) calc(var(--lit) * 55%), transparent);
+  color: color-mix(
+    in oklab,
+    color-mix(in oklab, var(--bone) 90%, var(--ink)),
+    #fff calc(var(--lit) * 100%)
+  );
 }
-/* The italic line took a triple penalty — lighter colour, weight 300, and a
-   high-contrast serif whose hairlines go first — all landing on the half of the
-   sentence that carries the meaning. It keeps its own tone, but no dimmer than
-   the role line beneath it. */
+/* The italic line rests a shade lower than the first: weight 300 and a
+   high-contrast serif need the difference to stay small. */
 .hero__title .thin .hero__g {
   color: color-mix(
     in oklab,
-    color-mix(in oklab, var(--bone), var(--bone-2) 55%),
-    var(--lit-hi) calc(var(--lit) * 100%)
+    color-mix(in oklab, var(--bone) 84%, var(--ink)),
+    #fff calc(var(--lit) * 100%)
   );
 }
 
@@ -797,6 +817,9 @@ main {
   display: flex;
   flex-direction: column;
   gap: clamp(1.25rem, 2.5vh, 1.75rem);
+  /* `margin-top: auto` collapses to nothing when the column is full (1440 × 900,
+     phones) and the lead used to touch the figures: this air is guaranteed. */
+  padding-top: clamp(1.1rem, 2.4vh, 1.6rem);
 }
 .hero__stats {
   display: flex;
@@ -897,42 +920,20 @@ main {
   position: relative;
   flex: 1 1 auto;
   min-height: clamp(300px, 44vh, 420px);
-  /* Fades up once its lazy chunk mounts — the text uses the GSAP [data-in]
-     reveal, but the instrument arrives after that timeline has run, so it
-     carries its own entrance. */
-  animation: hero-object-in 1.2s var(--ease) both;
+  /* Draws nothing: it measures where the instrument stands and takes the drag. */
+  touch-action: pan-y;
+}
+.hero[data-scene="live"] .hero__object {
+  cursor: grab;
+}
+.hero[data-scene="live"] .hero__object:active {
+  cursor: grabbing;
 }
 @media (min-width: 900px) {
   .hero__object {
     min-height: clamp(380px, 60vh, 640px);
   }
 }
-@keyframes hero-object-in {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-.hero__object-canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  /* A soft bloom behind the instrument so the brass separates from the field
-     without a hard panel edge. */
-  background: radial-gradient(
-    58% 52% at 56% 42%,
-    color-mix(in srgb, var(--signal) 9%, transparent),
-    transparent 72%
-  );
-}
-:root[data-motion="reduced"] .hero__object {
-  animation: none;
-}
-
 /* The person, small and labelled — a specimen card beneath the instrument. */
 .hero__specimen {
   display: flex;
@@ -1074,6 +1075,15 @@ main {
     position: static;
     min-height: 44px;
     margin-top: clamp(1.5rem, 4vh, 2.5rem);
+  }
+}
+
+/* On short laptop viewports (1366 × 768 minus the browser's chrome) the content
+   fills the panel and the cue landed on top of the CV button: measured up to
+   20px of overlap. The button wins; the nav already links to the same section. */
+@media (min-width: 901px) and (max-height: 780px) {
+  .hero__scroll {
+    display: none;
   }
 }
 
@@ -1809,11 +1819,12 @@ main {
    `prefers-reduced-motion: reduce` used to be ignored outright, because too many
    Windows machines report `reduce` without their owner ever asking and it blanked
    the whole intro. But ignoring it left NOTHING that could stop two perpetual
-   animations — the drifting field and the scroll cue — which is a WCAG 2.2.2
+   animations — the background and the scroll cue — which is a WCAG 2.2.2
    Level A failure, not a taste question. So the OS signal now stops exactly the
    perpetual motion and leaves the one-shot arrival choreography alone: the
    original complaint is answered without holding the accessible behaviour hostage
-   to it. The JS half (field drift, per-glyph light) is gated in lib/drift.js.
+   to it. The JS half is `holdStill()` in lib/motion.js: the hero scene then draws
+   one composed frame, light on the title included, and ignores the drag.
 
    Hover and focus feedback stays under both — that is information, not decoration.
    ============================================================================ */
@@ -1827,7 +1838,8 @@ main {
 :root[data-motion="reduced"] .hero__scroll .line-y::after {
   opacity: 0.5;
 }
-:root[data-motion="reduced"] .section::before {
+:root[data-motion="reduced"] .section::before,
+:root[data-motion="reduced"] .hero__canvas {
   transition: none;
 }
 
@@ -1843,9 +1855,10 @@ main {
     transform: none;
     opacity: 0.5;
   }
-  /* The signature holds whatever the light left it at instead of being raked
-     continuously; lib/drift.js stops advancing the clock that drives it. */
-  .hero__g {
+  .hero__canvas {
     transition: none;
+  }
+  .hero[data-scene="live"] .hero__object {
+    cursor: auto;
   }
 }
