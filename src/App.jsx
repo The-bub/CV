@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ScrollTrigger } from "./lib/gsap";
 import { scrollTo } from "./lib/scroll";
 import GrainOverlay from "./components/GrainOverlay";
@@ -13,12 +13,8 @@ import Certifications from "./components/Certifications";
 import Education from "./components/Education";
 import Contact from "./components/Contact";
 
-// Three.js is heavy and purely decorative — stream it in behind the loader.
-const Field = lazy(() => import("./components/Field"));
-
 function App() {
   const [ready, setReady] = useState(false);
-  const revealRef = useRef(0);
 
   useEffect(() => {
     document.body.classList.add("is-loading");
@@ -69,11 +65,8 @@ function App() {
         Aller au contenu
       </a>
 
-      <Suspense fallback={null}>
-        <Field revealRef={revealRef} />
-      </Suspense>
       <GrainOverlay />
-      <Loader onComplete={handleComplete} revealRef={revealRef} />
+      <Loader onComplete={handleComplete} />
 
       <Nav />
       <SmoothScroll paused={!ready}>

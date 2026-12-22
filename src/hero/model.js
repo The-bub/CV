@@ -1,4 +1,4 @@
-// Lit la géométrie cuite par tools/bake-sextant.mjs et lui donne sa matière.
+// Lit la géométrie cuite par scripts/bake-sextant.mjs et lui donne sa matière.
 import {
   BufferAttribute,
   BufferGeometry,
@@ -16,7 +16,7 @@ import {
   Vector3,
   Vector4,
 } from "three";
-import { loadGz } from "../shared/gl";
+import { loadGz } from "./gl";
 import url from "./sextant.bin?url";
 
 const D = Math.PI / 180;

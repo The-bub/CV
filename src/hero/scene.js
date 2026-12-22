@@ -1,4 +1,4 @@
-// Direction A, « Tenir la lumière ».
+// Le hero : fond, objet et lumière du titre dans une seule scène, « Tenir la lumière ».
 // Un mur, un soleil, un instrument. Le soleil monte ; l'ombre tourne sur le mur ; mais la tache de lumière que
 // renvoie le grand miroir revient toujours au même endroit, parce que l'alidade corrige de la moitié de l'angle.
 // C'est exactement ce que fait un sextant. Rien d'autre ne bouge.
@@ -29,8 +29,8 @@ import {
   WebGLRenderTarget,
   ZeroFactor,
 } from "three";
-import { slotCamera, smooth, DITHER, TO_SRGB } from "../shared/gl";
-import { frameOf } from "../shared/frames";
+import { slotCamera, smooth, DITHER, TO_SRGB } from "./gl";
+import { frameOf } from "./frame";
 import { loadSextant } from "./model";
 
 const PITCH = 0.03;
@@ -240,7 +240,7 @@ export default async function create({ renderer, palette, small }) {
 
   return {
     resize({ w, h, slot, small: phone, textRight }) {
-      const { S, cx, cy } = frameOf("a", slot, phone);
+      const { S, cx, cy } = frameOf(slot, phone);
       camera.frame({ w, h, cx, cy, px: S, unit: g.unit });
       Object.assign(g, { S, cx, cy, dist: camera.userData.dist, perPx: g.unit / S });
       // Où poser la tache : dans l'ombre, entre la fin du titre et l'instrument. L'orientation de l'instrument en

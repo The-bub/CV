@@ -1,30 +1,8 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  lazy,
-  Suspense,
-} from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { gsap, prefersReducedMotion } from "../lib/gsap";
 import { scrollTo } from "../lib/scroll";
-import {
-  focusX,
-  focusY,
-  focusForce,
-  FORCE_MAX,
-  driftClock,
-  subscribeDrift,
-  isFieldLive,
-  onFieldLive,
-  holdStill,
-} from "../lib/drift";
+import HeroStill from "./HeroStill";
 import portrait from "../assets/eliot-bedel-2026-v2.jpg";
-
-// The instrument beside the portrait. Three.js is heavy and this is purely
-// decorative, so it streams in behind the hero rather than blocking first paint.
-const Sextant = lazy(() => import("./Sextant"));
 
 const CV_URL = "/eliot-bedel-cv.pdf";
 
@@ -35,8 +13,8 @@ const STATS = [
 ];
 
 // The signature. Split per glyph so each letter can arrive out of registration
-// and be lit individually as the field's light passes behind it — every glyph is
-// its own measuring point. `thin` marks the Fraunces italic segment.
+// and be lit individually by the hero's sun — every glyph is its own measuring
+// point. `thin` marks the Fraunces italic segment.
 //
 // It carries the argument, not the job title: "Ingénieur cybersécurité" is a
 // category shared with tens of thousands of profiles, and it stays available on
@@ -83,12 +61,19 @@ const isSpace = (ch) => ch === " ";
 
 export default function Hero({ ready }) {
   const rootRef = useRef(null);
-  const titleRef = useRef(null);
+  const slotRef = useRef(null);
+  const mountRef = useRef(null);
   const lines = useMemo(buildGlyphs, []);
+  // Has the title landed? And what is on stage: "still" | "live" | "fallback".
+  const [settled, setSettled] = useState(false);
+  const [sceneState, setSceneState] = useState("still");
 
   // ---- Arrival: the title resolves out of misregistration -------------------
   useLayoutEffect(() => {
-    if (prefersReducedMotion()) return;
+    if (prefersReducedMotion()) {
+      if (ready) setSettled(true);
+      return;
+    }
     const el = rootRef.current;
     if (!el) return;
 
@@ -120,7 +105,10 @@ export default function Hero({ ready }) {
       return;
     }
 
-    const tl = gsap.timeline({ delay: 0.12 });
+    const tl = gsap.timeline({
+      delay: 0.12,
+      onComplete: () => setSettled(true),
+    });
     tl.to(glyphs, {
       yPercent: 0,
       xPercent: 0,
@@ -148,95 +136,43 @@ export default function Hero({ ready }) {
     return () => tl.kill();
   }, [ready]);
 
-  // ---- Ambient: the field's light rakes the type ----------------------------
-  // Each glyph brightens by its distance to the drifting focal point. No pointer
-  // input anywhere: this is the background's own light, arriving in the
-  // foreground — which is exactly why it must not run when the field is not
-  // there to be its source. The Field is lazy, so this waits for it to report in
-  // rather than sampling once and giving up.
-  const [fieldLive, setFieldLiveState] = useState(isFieldLive);
-  useEffect(() => onFieldLive(setFieldLiveState), []);
-
+  // ---- The scene: wall, sextant and the light they share with the title ------
+  // Created only once the arrival has landed: the stage measures every glyph to
+  // light it, and a scattered glyph would be measured where it is not. It also
+  // keeps shader compilation out of the title's animation. Until then, and
+  // whenever WebGL is missing, <HeroStill> shows the same composition.
   useEffect(() => {
-    // `holdStill()`, not `prefersReducedMotion()`: the latter reads `data-motion`,
-    // which no longer has a control and is always "full". Gating on it meant that
-    // under an OS reduce preference this effect still ran — against a clock
-    // drift.js had already frozen — and wrote one arbitrary per-letter brightness
-    // ramp that then never changed. A static uneven gradient across a headline
-    // reads as a broken text-shadow, not as craft; the one audience that cannot
-    // be shown the motion is the one that most needs the type left alone.
-    if (!ready || !fieldLive || holdStill()) return;
-    const el = rootRef.current;
-    const title = titleRef.current;
-    if (!el || !title) return;
-
-    const glyphs = [...el.querySelectorAll(".hero__g")];
-    // Measured once per resize, not per frame: reading a rect in a rAF that
-    // also writes styles is the classic layout-thrash trap.
-    let boxes = [];
-    let vw = 1;
-    let vh = 1;
-    const measure = () => {
-      vw = window.innerWidth;
-      vh = window.innerHeight;
-      const t = title.getBoundingClientRect();
-      boxes = glyphs.map((g) => {
-        const r = g.getBoundingClientRect();
-        return {
-          // Centre of the glyph, in viewport fractions.
-          cx: (r.left + r.width / 2) / vw,
-          cy: (r.top + r.height / 2) / vh,
-        };
+    if (!settled) return;
+    let stop = null;
+    let gone = false;
+    import("../hero/stage").then(({ createStage }) => {
+      if (gone) return;
+      stop = createStage({
+        hero: rootRef.current,
+        slot: slotRef.current,
+        mount: mountRef.current,
+        onState: setSceneState,
       });
-      return t;
-    };
-    measure();
-    window.addEventListener("resize", measure);
-
-    const stop = subscribeDrift();
-    // Falloff in x is wider than in y: the light travels along the line like a
-    // beam rather than washing the block, but it has to stay broad enough that
-    // neighbouring glyphs differ instead of one letter flaring alone. Measured:
-    // at these radii the lit/unlit spread across the signature peaks around
-    // 0.6, so the rake is legible.
-    const RX = 0.32;
-    const RY = 0.22;
-    const lit = new Array(glyphs.length).fill(-1);
-    let raf = requestAnimationFrame(function loop() {
-      raf = requestAnimationFrame(loop);
-      const t = driftClock();
-      const fx = focusX(t);
-      const fy = 1 - focusY(t); // field uv is y-up; the DOM is y-down
-      // Normalised so the crest of a pass reaches a full 1.0 on the type; the
-      // raw value would cap the signature at two-thirds lit.
-      const lightForce = focusForce(t) / FORCE_MAX;
-
-      for (let i = 0; i < glyphs.length; i++) {
-        const b = boxes[i];
-        if (!b) continue;
-        const dx = (b.cx - fx) / RX;
-        const dy = (b.cy - fy) / RY;
-        const d = dx * dx + dy * dy;
-        // Quantised to 24 steps: below that the paint is invisible and we would
-        // just be handing the compositor 23 no-op writes every frame.
-        const v = Math.round(Math.exp(-d) * lightForce * 24);
-        if (v !== lit[i]) {
-          lit[i] = v;
-          glyphs[i].style.setProperty("--lit", v / 24);
-        }
-      }
     });
-
     return () => {
-      cancelAnimationFrame(raf);
-      stop();
-      window.removeEventListener("resize", measure);
-      glyphs.forEach((g) => g.style.removeProperty("--lit"));
+      gone = true;
+      stop?.();
     };
-  }, [ready, fieldLive]);
+  }, [settled]);
 
   return (
-    <section className="hero" id="accueil" ref={rootRef}>
+    <section
+      className="hero"
+      id="accueil"
+      ref={rootRef}
+      data-scene={sceneState}
+    >
+      {/* Behind all the content. The canvas covers the whole hero, so the wall
+          and the instrument are drawn together, under one light. */}
+      <div className="hero__scene" aria-hidden="true">
+        <HeroStill hero={rootRef} slot={slotRef} />
+        <div ref={mountRef} />
+      </div>
       <div className="hero__wrap">
         {/* "Eliot Bedel" is already the nav wordmark 30px above, and "Portfolio"
             competes with the CV noun used in <title>, OG and JSON-LD. */}
@@ -254,7 +190,7 @@ export default function Hero({ ready }) {
         {/* The glyph spans would be announced letter by letter by some screen
             readers, so the accessible name is set once on the heading and the
             decorative split is hidden from the tree. */}
-        <h1 className="hero__title" aria-label={TITLE_TEXT} ref={titleRef}>
+        <h1 className="hero__title" aria-label={TITLE_TEXT}>
           {lines.map((segments, li) => (
             <span className="line" key={li} aria-hidden="true">
               {segments.map((seg, si) => (
@@ -322,14 +258,11 @@ export default function Hero({ ready }) {
         </div>
           </div>
 
-          {/* The stage: the sextant standing at full height, the person shown
-              small beneath it as a labelled specimen, and a machinist's caption
-              naming the object. The sextant is decorative and streams in on its
-              own, so a missing or slow WebGL context never holds up the card. */}
+          {/* The stage: the sextant standing at full height, and the person shown
+              small beneath it as a labelled specimen. The slot draws nothing: it
+              tells the scene where the instrument goes, and takes the drag. */}
           <div className="hero__stage">
-            <Suspense fallback={null}>
-              <Sextant />
-            </Suspense>
+            <div className="hero__object" ref={slotRef} aria-hidden="true" />
 
             <div className="hero__specimen" data-in>
               <div className="hero__id">

@@ -1,14 +1,19 @@
-// Les couleurs viennent toutes des custom properties CSS : une scène ne connaît que des noms.
-import { Color } from "three";
+// Tout ce qui a besoin de three.js pour démarrer. Chargé à la demande par stage.js.
+import { Color, NoToneMapping, SRGBColorSpace, WebGLRenderer } from "three";
 
+export function createRenderer(canvas, context) {
+  const renderer = new WebGLRenderer({ canvas, context, antialias: true, alpha: false, stencil: false });
+  renderer.outputColorSpace = SRGBColorSpace;
+  renderer.toneMapping = NoToneMapping;
+  return renderer;
+}
+
+// Les couleurs viennent toutes des custom properties CSS : la scène ne connaît que des noms.
 const VARS = {
   ink: "--ink",
-  ink2: "--ink-2",
   ink3: "--ink-3",
   bone: "--bone",
-  bone2: "--bone-2",
   signal: "--signal",
-  signal2: "--signal-2",
   ember: "--ember",
   solid: "--section-solid",
   metal: "--metal",
@@ -27,9 +32,6 @@ export function readPalette() {
 /** Prévient à chaque changement de `data-palette`. Renvoie la désinscription. */
 export function onPalette(fn) {
   const mo = new MutationObserver(() => fn(readPalette()));
-  mo.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-palette"],
-  });
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-palette"] });
   return () => mo.disconnect();
 }

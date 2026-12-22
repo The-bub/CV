@@ -7,6 +7,8 @@ export function createTitleLight(hero) {
   let boxes = [];
   let right = 0;
 
+  // Mesuré à chaque changement de taille, jamais par image : lire un rectangle dans une boucle qui écrit des styles
+  // force le navigateur à recalculer la page.
   const measure = () => {
     const o = hero.getBoundingClientRect();
     right = 0;
@@ -17,26 +19,21 @@ export function createTitleLight(hero) {
     });
   };
 
-  /** light = { x, y, reach, power } ou une fonction (x, y) => 0..1 */
-  const apply = (light) => {
+  /** lightAt(x, y) => 0..1 ; gain la fait monter à l'allumage. */
+  const apply = (lightAt, gain = 1) => {
     for (let i = 0; i < glyphs.length; i++) {
       const [x, y] = boxes[i];
-      let v;
-      if (typeof light === "function") v = light(x, y);
-      else {
-        const dx = (x - light.x) / light.reach;
-        const dy = (y - light.y) / light.reach;
-        v = light.power / (1 + dx * dx + dy * dy);
-      }
       // 32 paliers : en dessous, l'écart est invisible et coûterait un repaint.
-      const q = Math.round(Math.min(1, Math.max(0, v)) * 32);
-      if (q !== last[i]) {
-        last[i] = q;
-        glyphs[i].style.setProperty("--lit", q / 32);
+      const v = Math.round(Math.min(1, Math.max(0, lightAt(x, y) * gain)) * 32);
+      if (v !== last[i]) {
+        last[i] = v;
+        glyphs[i].style.setProperty("--lit", v / 32);
       }
     }
   };
 
+  const clear = () => glyphs.forEach((g) => g.style.removeProperty("--lit"));
+
   measure();
-  return { measure, apply, right: () => right };
+  return { measure, apply, clear, right: () => right };
 }

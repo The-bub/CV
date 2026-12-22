@@ -1,17 +1,5 @@
-// Petites pièces communes aux trois scènes.
-import { BufferGeometry, Float32BufferAttribute, Mesh, PerspectiveCamera } from "three";
-
-/** Triangle plein écran, dessiné derrière tout. */
-export function backdrop(material) {
-  const g = new BufferGeometry();
-  g.setAttribute("position", new Float32BufferAttribute([-1, -1, 1, 3, -1, 1, -1, 3, 1], 3));
-  material.depthTest = false;
-  material.depthWrite = false;
-  const m = new Mesh(g, material);
-  m.frustumCulled = false;
-  m.renderOrder = -10;
-  return m;
-}
+// Petites pièces de la scène du hero.
+import { PerspectiveCamera } from "three";
 
 /**
  * Caméra dont l'axe optique passe par le centre de l'emplacement de l'objet, où qu'il soit dans le hero.
@@ -60,7 +48,6 @@ export async function loadGz(url) {
   return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
 
-export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);

@@ -1,5 +1,6 @@
-// Fabrique hors ligne la géométrie du sextant (direction A) et y cuit l'occlusion ambiante.
-//   node prototypes/tools/bake-sextant.mjs   ->  prototypes/a/sextant.bin
+// Fabrique hors ligne la géométrie du sextant et y cuit l'occlusion ambiante. Aucun modèle externe : tout est calculé
+// ici. À relancer seulement pour changer la forme.
+//   node scripts/bake-sextant.mjs   ->  src/hero/sextant.bin
 // Unités : millimètres. Plan du cadre = XY, face avant = +Z, pivot de l'alidade = origine.
 //
 // Optique réelle : la lumière arrive de la gauche à une hauteur h, frappe le grand miroir (au pivot), repart vers
@@ -407,5 +408,5 @@ head.face = { ...FACE, o: push(faceAO) };
 head.optic = { H: [Hx, Hy], z: ZA, a0: A0, a1: A1 };
 const js = Buffer.from(JSON.stringify(head)), hb = Buffer.alloc(4 + js.length + ((4 - (js.length % 4)) % 4), 32); hb.writeUInt32LE(hb.length - 4, 0); js.copy(hb, 4);
 const raw = Buffer.concat([hb, ...chunks]), gz = gzipSync(raw, { level: 9 });
-writeFileSync(new URL("../a/sextant.bin", import.meta.url), gz);
+writeFileSync(new URL("../src/hero/sextant.bin", import.meta.url), gz);
 console.log("brut", raw.length, "compressé", gz.length);

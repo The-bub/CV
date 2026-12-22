@@ -1,24 +1,27 @@
-// Une scène, un seul contexte WebGL, une seule horloge.
+// Le hero n'a qu'un contexte WebGL et qu'une horloge.
 //
 // Le canvas couvre le hero : le fond et l'objet sont dessinés ensemble, donc éclairés ensemble. Ce module ne sait
-// rien de ce qui est dessiné ; il décide seulement quand on dessine, à quelle résolution, et quand on s'arrête.
+// rien de ce qui est dessiné (voir scene.js) ; il décide quand on dessine, à quelle résolution, et quand on s'arrête.
 //
 //   image fixe  -> toujours là au départ, sous le canvas (c'est aussi le repli sans WebGL)
 //   mouvement réduit -> une seule image composée, jamais de boucle
 //   hors écran / onglet masqué -> boucle coupée ; contexte rendu au bout de 30 s
+import { holdStill, onHoldStill } from "../lib/motion";
+import { isSmall } from "./frame";
+import { createGovernor } from "./governor";
 import { createTitleLight } from "./titleLight";
 
 const RELEASE_AFTER = 30_000;
-const q = new URLSearchParams(location.search);
-// Réservé aux captures : ?gl=force accepte un rendu logiciel, ?t=12 fige la scène à cet instant.
-const FORCE = q.get("gl") === "force";
-const PIN = q.has("t") ? Number(q.get("t")) : null;
+const LIGHT_UP = 0.8; // secondes pour que la lumière monte sur le titre, comme le canvas en fondu
 
-const reduceQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-export const wantsStill = () =>
-  reduceQuery.matches || document.documentElement.dataset.motion === "reduced";
+// Serveur de développement seulement, absent du site construit : ?gl=force accepte un rendu logiciel, ?t=12 fige la
+// scène à cet instant. Sert aux captures et à scripts/render-hero-stills.mjs.
+const param = (name) => new URLSearchParams(location.search).get(name);
+const FORCE = import.meta.env.DEV && param("gl") === "force";
+const PIN = import.meta.env.DEV && param("t") !== null ? Number(param("t")) : null;
 
-export function createStage({ hero, slot, mount, load, onState }) {
+/** À créer une fois le titre en place : la position de chaque lettre est mesurée ici. */
+export function createStage({ hero, slot, mount, onState }) {
   let live = null; // { renderer, scene, canvas }
   let raf = 0;
   let last = 0;
@@ -32,14 +35,10 @@ export function createStage({ hero, slot, mount, load, onState }) {
   const light = createTitleLight(hero);
 
   // --- Rotation à la main : l'objet se laisse regarder, puis revient à sa pose.
-  const pose = { yaw: 0, pitch: 0, vy: 0, vp: 0, grab: null };
+  const pose = { yaw: 0, pitch: 0, grab: null };
 
-  // --- Résolution : plafonnée, puis baissée si la machine ne suit pas.
-  const small = () => window.innerWidth < 900;
-  const maxRatio = () => Math.min(window.devicePixelRatio || 1, small() ? 1.75 : 2);
-  let ratio = maxRatio();
-  let slow = 0;
-  let seen = 0;
+  const maxRatio = () => Math.min(window.devicePixelRatio || 1, isSmall() ? 1.75 : 2);
+  const governor = createGovernor(maxRatio());
 
   const rectIn = (el) => {
     const o = hero.getBoundingClientRect();
@@ -53,32 +52,14 @@ export function createStage({ hero, slot, mount, load, onState }) {
     const w = hero.clientWidth;
     const h = hero.clientHeight;
     if (w < 2 || h < 2) return;
-    live.renderer.setPixelRatio(ratio);
+    live.renderer.setPixelRatio(governor.ratio());
     live.renderer.setSize(w, h, false);
-    live.scene.resize({ w, h, ratio, slot: rectIn(slot), small: small(), textRight: light.right() });
+    live.scene.resize({ w, h, slot: rectIn(slot), small: isSmall(), textRight: light.right() });
   };
 
   const draw = () => {
-    const l = live.scene.render(time, pose);
-    if (l) light.apply(l);
-  };
-
-  const govern = (ms) => {
-    // moyenne glissante sur les images réellement enchaînées
-    if (!ms || ms > 250) return;
-    seen++;
-    slow += (ms - slow) * 0.06;
-    if (seen < 45) return;
-    if (slow > 21 && ratio > 0.8) {
-      ratio = Math.max(0.8, ratio * 0.82);
-      seen = 0;
-      slow = 16;
-      layout();
-    } else if (slow > 48 && seen > 90) {
-      // Même au plus bas la machine peine : on garde la dernière image.
-      broken = true;
-      stop();
-    }
+    const lightAt = live.scene.render(time, pose);
+    light.apply(lightAt, holdStill() || PIN !== null ? 1 : Math.min(1, time / LIGHT_UP));
   };
 
   const tick = (now) => {
@@ -94,11 +75,17 @@ export function createStage({ hero, slot, mount, load, onState }) {
       pose.pitch *= k;
     }
     draw();
-    govern(ms);
+    const verdict = FORCE ? null : governor.frame(ms); // un rendu logiciel demandé exprès serait toujours trop lent
+    if (verdict === "resize") layout();
+    else if (verdict === "stop") {
+      // Même au plus bas la machine peine : on garde la dernière image.
+      broken = true;
+      stop();
+    }
   };
 
   const run = () => {
-    if (raf || !live || broken || PIN !== null || wantsStill()) return;
+    if (raf || !live || broken || PIN !== null || holdStill()) return;
     if (!visible || document.hidden) return;
     last = 0;
     raf = requestAnimationFrame(tick);
@@ -124,7 +111,7 @@ export function createStage({ hero, slot, mount, load, onState }) {
     if (live || starting || dead || broken) return;
     starting = true;
     const canvas = document.createElement("canvas");
-    canvas.className = "px-canvas";
+    canvas.className = "hero__canvas";
     let renderer = null;
     try {
       // Le contexte d'abord : sans WebGL, three.js n'est même pas téléchargé.
@@ -141,14 +128,17 @@ export function createStage({ hero, slot, mount, load, onState }) {
         onState("fallback");
         return;
       }
-      const { createRenderer, readPalette, onPalette } = await import("./renderer");
+      const [{ createRenderer, readPalette, onPalette }, { default: createScene }] = await Promise.all([
+        import("./renderer"),
+        import("./scene"),
+      ]);
       renderer = createRenderer(canvas, context);
       offPalette ??= onPalette((p) => {
         if (!live) return;
         live.scene.setPalette(p);
         if (!raf) draw();
       });
-      const scene = await load({ renderer, palette: readPalette(), small: small() });
+      const scene = await createScene({ renderer, palette: readPalette(), small: isSmall() });
       if (dead) {
         scene.dispose();
         renderer.dispose();
@@ -169,6 +159,7 @@ export function createStage({ hero, slot, mount, load, onState }) {
       void canvas.offsetWidth; // valide l'opacité de départ, sinon pas de fondu
       onState("live");
       run();
+      if (!visible) releaseTimer = setTimeout(release, RELEASE_AFTER);
     } catch (err) {
       // Pas de WebGL (ou trop lent) : l'image fixe reste en place, elle porte la même composition.
       if (FORCE) console.error(err);
@@ -209,13 +200,13 @@ export function createStage({ hero, slot, mount, load, onState }) {
   let armTimer = 0;
   const afterLoad = () => {
     if (PIN !== null) arm();
-    else armTimer = setTimeout(() => idle(arm), small() ? 2500 : 0);
+    else armTimer = setTimeout(() => idle(arm), isSmall() ? 2500 : 0);
   };
   if (document.readyState === "complete") afterLoad();
   else window.addEventListener("load", afterLoad, { once: true });
 
   const ro = new ResizeObserver(() => {
-    ratio = Math.min(ratio, maxRatio());
+    governor.cap(maxRatio());
     layout();
     if (live && !raf) draw();
   });
@@ -224,17 +215,16 @@ export function createStage({ hero, slot, mount, load, onState }) {
 
   const onVisibility = () => (document.hidden ? stop() : run());
   document.addEventListener("visibilitychange", onVisibility);
-  const onReduce = () => {
-    if (wantsStill()) {
+  const offHold = onHoldStill(() => {
+    if (holdStill()) {
       stop();
       time = 0;
       pose.yaw = pose.pitch = 0;
       if (live) draw();
     } else run();
-  };
-  reduceQuery.addEventListener("change", onReduce);
+  });
   const down = (e) => {
-    if (wantsStill() || !live) return;
+    if (holdStill() || !live) return;
     pose.grab = { x: e.clientX, y: e.clientY, yaw: pose.yaw, pitch: pose.pitch };
     slot.setPointerCapture?.(e.pointerId);
   };
@@ -254,17 +244,17 @@ export function createStage({ hero, slot, mount, load, onState }) {
   slot.addEventListener("pointerup", up);
   slot.addEventListener("pointercancel", up);
 
-  // Prise pour les captures et l'autocritique, absente en usage normal.
+  // Prise pour les captures : serveur de développement et ?gl=force seulement.
   if (FORCE) {
     window.__stage = {
       ready: () => !!live,
-      state: () => ({ raf: !!raf, live: !!live, broken, ratio, time }),
+      state: () => ({ raf: !!raf, live: !!live, broken, ratio: governor.ratio(), time }),
       shot(t, yaw = 0, pitch = 0) {
         stop();
         time = t;
         pose.yaw = yaw;
         pose.pitch = pitch;
-        draw();
+        light.apply(live.scene.render(time, pose));
       },
       pause: stop,
       resume: run,
@@ -292,11 +282,12 @@ export function createStage({ hero, slot, mount, load, onState }) {
     ro.disconnect();
     offPalette?.();
     document.removeEventListener("visibilitychange", onVisibility);
-    reduceQuery.removeEventListener("change", onReduce);
+    offHold();
     slot.removeEventListener("pointerdown", down);
     slot.removeEventListener("pointermove", move);
     slot.removeEventListener("pointerup", up);
     slot.removeEventListener("pointercancel", up);
     release();
+    light.clear();
   };
 }
