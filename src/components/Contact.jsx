@@ -53,6 +53,10 @@ export default function Contact() {
         <button className="foot__top" onClick={() => scrollTo("#accueil")}>
           Retour en haut ↑
         </button>
+        <p className="foot__legal">
+          Site personnel édité par Eliot Bedel. Hébergement&nbsp;: GitHub, Inc.,
+          88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis.
+        </p>
       </footer>
     </>
   );

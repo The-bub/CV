@@ -1767,6 +1767,11 @@ main {
   color: var(--bone-3);
   letter-spacing: 0.08em;
 }
+/* Mentions légales (LCEN, art. 1-1): always its own row under the three items. */
+.foot__legal {
+  flex-basis: 100%;
+  line-height: 1.6;
+}
 
 /* Magnetic buttons */
 .btn {
